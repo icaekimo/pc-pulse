@@ -1,0 +1,5 @@
+# Compiled binaries (published via GitHub Releases)
+dist/
+*.exe
+*.tmp
+.DS_Store

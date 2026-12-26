@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="PC Pulse — 零依賴跨平台電腦性能即時監控儀表板與一鍵硬體基準跑分工具">
+  <title>PC Pulse — 電腦性能即時監控與跑分中心</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='2' y='2' width='24' height='24' rx='6' fill='%230f766e'/%3E%3Cpath d='M6 15.5H10L12.5 9.5L15.5 19L18 13.5L22 15.5' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="24" height="24" rx="6" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M6 15.5H10L12.5 9.5L15.5 19L18 13.5L22 15.5" stroke="var(--accent-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="brand-copy">
+          <h1>PC Pulse</h1>
+          <span class="brand-subtitle" id="host-summary">系統連線中...</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="conn-badge" id="conn-badge" role="status" aria-live="polite">
+          <span class="conn-dot" aria-hidden="true"></span>
+          <span id="conn-text">即時監控連線中</span>
+        </span>
+        <button type="button" class="btn btn-secondary" id="btn-theme" aria-label="切換淺色或深色主題">切換主題</button>
+        <button type="button" class="btn btn-secondary" id="btn-export-json" disabled>匯出 JSON</button>
+        <button type="button" class="btn btn-secondary" id="btn-export-html" disabled>匯出報告</button>
+        <button type="button" class="btn btn-primary" id="btn-run-all">一鍵完整跑分</button>
+        <button type="button" class="btn btn-danger" id="btn-cancel" hidden>停止測試</button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Benchmark Progress Strip (shown when active or completed) -->
+      <section class="progress-panel" id="progress-panel" hidden aria-label="跑分進度">
+        <div class="progress-header">
+          <div class="progress-text">
+            <strong id="progress-phase" role="status" aria-live="polite">準備執行全方位檢測...</strong>
+            <span class="mono" id="progress-pct">0%</span>
+          </div>
+        </div>
+        <progress id="bench-progress" max="100" value="0" aria-label="硬體跑分進度"></progress>
+      </section>
+
+      <!-- Section 1: Real-Time System Telemetry -->
+      <section class="section" aria-labelledby="heading-telemetry">
+        <div class="section-header">
+          <div>
+            <h2 id="heading-telemetry">即時系統監控</h2>
+            <p class="section-desc">每秒即時採樣 CPU、記憶體、磁碟 I/O、網路流量與健康感測器狀態</p>
+          </div>
+          <div class="health-strip" id="health-strip">
+            <div class="health-chip">
+              <span class="chip-label">溫度</span>
+              <span class="chip-value mono" id="val-temp">--</span>
+            </div>
+            <div class="health-chip">
+              <span class="chip-label">電源 / 電池</span>
+              <span class="chip-value mono" id="val-battery">--</span>
+            </div>
+            <div class="health-chip">
+              <span class="chip-label">已開機</span>
+              <span class="chip-value mono" id="val-uptime">--</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="telemetry-grid">
+          <article class="metric-card">
+            <div class="metric-head">
+              <span class="metric-label">CPU 總負載</span>
+              <span class="metric-tag" id="meta-cpu-cores">-- 執行緒</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value mono" id="val-cpu">0.0%</span>
+              <span class="metric-sub mono" id="val-cpu-mhz">-- MHz</span>
+            </div>
+            <canvas class="sparkline" id="chart-cpu" width="320" height="72" aria-label="CPU 即時負載曲線"></canvas>
+          </article>
+
+          <article class="metric-card">
+            <div class="metric-head">
+              <span class="metric-label">記憶體使用率</span>
+              <span class="metric-tag mono" id="meta-ram-total">-- GB</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value mono" id="val-ram">0.0%</span>
+              <span class="metric-sub mono" id="val-ram-used">0.0 / 0.0 GB</span>
+            </div>
+            <canvas class="sparkline" id="chart-ram" width="320" height="72" aria-label="記憶體即時使用率曲線"></canvas>
+          </article>
+
+          <article class="metric-card">
+            <div class="metric-head">
+              <span class="metric-label">磁碟即時 I/O</span>
+              <span class="metric-tag">讀取 / 寫入</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value mono" id="val-disk-io">0.0 MB/s</span>
+              <span class="metric-sub mono" id="val-disk-rw">R 0.0 · W 0.0</span>
+            </div>
+            <canvas class="sparkline" id="chart-disk" width="320" height="72" aria-label="磁碟即時讀寫速度曲線"></canvas>
+          </article>
+
+          <article class="metric-card">
+            <div class="metric-head">
+              <span class="metric-label">網路即時流量</span>
+              <span class="metric-tag">下載 / 上傳</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value mono" id="val-net-io">0 KB/s</span>
+              <span class="metric-sub mono" id="val-net-du">↓ 0 · ↑ 0 KB/s</span>
+            </div>
+            <canvas class="sparkline" id="chart-net" width="320" height="72" aria-label="網路即時流量曲線"></canvas>
+          </article>
+        </div>
+
+        <!-- Per-Core CPU Load Matrix -->
+        <div class="panel core-panel">
+          <div class="panel-header">
+            <h3>CPU 各邏輯核心即時負載</h3>
+            <span class="panel-meta mono" id="cpu-model-label">偵測處理器型號中...</span>
+          </div>
+          <div class="core-grid" id="core-grid" aria-label="CPU 各核心使用率"></div>
+        </div>
+      </section>
+
+      <!-- Section 2: One-Click Benchmark & Score Center -->
+      <section class="section" aria-labelledby="heading-benchmark">
+        <div class="section-header">
+          <div>
+            <h2 id="heading-benchmark">全方位性能跑分中心</h2>
+            <p class="section-desc">原生多執行緒編譯運算、記憶體頻寬與延遲、真實磁碟 I/O、WebGL 2 圖形渲染與網路連線評估</p>
+          </div>
+          <div class="single-run-bar" role="group" aria-label="單項測試快捷鍵">
+            <button type="button" class="btn btn-subtle" data-target="cpu">單測 CPU</button>
+            <button type="button" class="btn btn-subtle" data-target="ram">單測記憶體</button>
+            <button type="button" class="btn btn-subtle" data-target="disk">單測硬碟</button>
+            <button type="button" class="btn btn-subtle" data-target="gpu">單測 GPU</button>
+            <button type="button" class="btn btn-subtle" data-target="network">單測網路</button>
+          </div>
+        </div>
+
+        <div class="score-overview-grid">
+          <!-- Composite Score + Diagnosis -->
+          <article class="panel score-hero">
+            <div class="score-hero-top">
+              <div>
+                <span class="eyebrow">綜合性能評分</span>
+                <div class="score-big-row">
+                  <span class="score-number mono" id="overall-score">--</span>
+                  <span class="score-denom mono">/ 10,000</span>
+                </div>
+                <p class="grade-label" id="grade-label">點擊右上角「一鍵完整跑分」開始評估</p>
+              </div>
+              <div class="grade-badge" id="grade-badge" aria-label="綜合性能等級">--</div>
+            </div>
+
+            <div class="diagnosis-block">
+              <div class="diagnosis-row">
+                <span class="diag-key">系統瓶頸分析</span>
+                <strong class="diag-val" id="bottleneck-val">尚未檢測</strong>
+              </div>
+              <div class="recommendations">
+                <h4>診斷與最佳化建議</h4>
+                <ul id="rec-list">
+                  <li>尚未有測試資料。點擊「一鍵完整跑分」可在約 15 秒內完成全機五大子系統基準檢測。</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+
+          <!-- 5-Axis Radar Chart -->
+          <article class="panel radar-panel">
+            <div class="panel-header">
+              <h3>五大子系統平衡度雷達圖</h3>
+              <span class="panel-meta">滿分 100</span>
+            </div>
+            <div class="radar-wrap">
+              <svg id="radar-svg" viewBox="0 0 320 280" width="320" height="280" role="img" aria-label="CPU、RAM、硬碟、GPU、網路五維雷達圖"></svg>
+            </div>
+          </article>
+
+          <!-- Live WebGL 2 GPU Viewport -->
+          <article class="panel gpu-stage-panel">
+            <div class="panel-header">
+              <h3>GPU WebGL 2 著色器壓力視窗</h3>
+              <span class="panel-meta mono" id="gpu-live-fps">待機中</span>
+            </div>
+            <div class="gpu-canvas-wrap">
+              <canvas id="gpu-canvas" width="480" height="270" aria-label="WebGL 2 即時渲染測試畫面"></canvas>
+              <div class="gpu-overlay" id="gpu-overlay">
+                <span id="gpu-overlay-text">點擊「單測 GPU」或「一鍵完整跑分」啟動 3D 著色器渲染測試</span>
+              </div>
+            </div>
+            <p class="gpu-renderer-line mono" id="gpu-renderer-line">偵測顯示卡中...</p>
+          </article>
+        </div>
+
+        <!-- Detailed Subsystem Result Cards -->
+        <div class="subsys-grid">
+          <article class="panel subsys-card" id="card-cpu">
+            <div class="subsys-head">
+              <h3>CPU 運算效能</h3>
+              <span class="subsys-score mono" id="score-cpu">--</span>
+            </div>
+            <dl class="stat-list">
+              <div><dt>單核分數</dt><dd class="mono" id="cpu-single">--</dd></div>
+              <div><dt>多核分數</dt><dd class="mono" id="cpu-multi">--</dd></div>
+              <div><dt>多核擴展倍率</dt><dd class="mono" id="cpu-scale">--</dd></div>
+              <div><dt>整數運算 (多核)</dt><dd class="mono" id="cpu-int">--</dd></div>
+              <div><dt>FP64 浮點 (多核)</dt><dd class="mono" id="cpu-fp64">--</dd></div>
+              <div><dt>SHA-256 雜湊</dt><dd class="mono" id="cpu-sha">--</dd></div>
+            </dl>
+          </article>
+
+          <article class="panel subsys-card" id="card-ram">
+            <div class="subsys-head">
+              <h3>記憶體效能 (RAM)</h3>
+              <span class="subsys-score mono" id="score-ram">--</span>
+            </div>
+            <dl class="stat-list">
+              <div><dt>循序讀取頻寬</dt><dd class="mono" id="ram-read">--</dd></div>
+              <div><dt>循序寫入頻寬</dt><dd class="mono" id="ram-write">--</dd></div>
+              <div><dt>記憶體複製頻寬</dt><dd class="mono" id="ram-copy">--</dd></div>
+              <div><dt>隨機存取延遲</dt><dd class="mono" id="ram-lat">--</dd></div>
+              <div><dt>測試緩衝區</dt><dd class="mono" id="ram-buf">--</dd></div>
+            </dl>
+          </article>
+
+          <article class="panel subsys-card" id="card-disk">
+            <div class="subsys-head">
+              <h3>硬碟讀寫 (Disk I/O)</h3>
+              <span class="subsys-score mono" id="score-disk">--</span>
+            </div>
+            <dl class="stat-list">
+              <div><dt>循序讀取速度</dt><dd class="mono" id="disk-read">--</dd></div>
+              <div><dt>循序寫入速度</dt><dd class="mono" id="disk-write">--</dd></div>
+              <div><dt>4K 隨機 IOPS</dt><dd class="mono" id="disk-iops">--</dd></div>
+              <div><dt>4K 平均延遲</dt><dd class="mono" id="disk-lat">--</dd></div>
+              <div><dt>測試檔案大小</dt><dd class="mono" id="disk-size">--</dd></div>
+            </dl>
+          </article>
+
+          <article class="panel subsys-card" id="card-gpu">
+            <div class="subsys-head">
+              <h3>GPU 圖形渲染</h3>
+              <span class="subsys-score mono" id="score-gpu">--</span>
+            </div>
+            <dl class="stat-list">
+              <div><dt>圖形介面 (API)</dt><dd class="mono" id="gpu-api">--</dd></div>
+              <div><dt>平均幀率 (FPS)</dt><dd class="mono" id="gpu-fps">--</dd></div>
+              <div><dt>1% Low 最低幀</dt><dd class="mono" id="gpu-low1">--</dd></div>
+              <div><dt>平均幀時間</dt><dd class="mono" id="gpu-ft">--</dd></div>
+              <div><dt>著色器填充率</dt><dd class="mono" id="gpu-fill">--</dd></div>
+            </dl>
+          </article>
+
+          <article class="panel subsys-card" id="card-net">
+            <div class="subsys-head">
+              <h3>網路連線品質</h3>
+              <span class="subsys-score mono" id="score-net">--</span>
+            </div>
+            <dl class="stat-list">
+              <div><dt>平均延遲 (Ping)</dt><dd class="mono" id="net-ping">--</dd></div>
+              <div><dt>最低延遲</dt><dd class="mono" id="net-min-ping">--</dd></div>
+              <div><dt>延遲抖動 (Jitter)</dt><dd class="mono" id="net-jitter">--</dd></div>
+              <div><dt>下載實測速率</dt><dd class="mono" id="net-dl">--</dd></div>
+              <div><dt>測試節點</dt><dd class="mono" id="net-ep">--</dd></div>
+            </dl>
+            <p class="card-note" id="net-note" hidden></p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Section 3: System Hardware Specs & Storage Partitions -->
+      <section class="section" aria-labelledby="heading-specs">
+        <div class="section-header">
+          <div>
+            <h2 id="heading-specs">系統硬體規格與儲存空間</h2>
+            <p class="section-desc">完整本機軟硬體清單、顯示卡偵測結果與各磁碟分區空間使用狀況</p>
+          </div>
+        </div>
+
+        <div class="specs-layout">
+          <article class="panel">
+            <div class="panel-header">
+              <h3>硬體與作業系統摘要</h3>
+            </div>
+            <dl class="spec-grid" id="spec-grid">
+              <div><dt>主機名稱</dt><dd class="mono" id="spec-host">--</dd></div>
+              <div><dt>作業系統</dt><dd class="mono" id="spec-os">--</dd></div>
+              <div><dt>核心版本</dt><dd class="mono" id="spec-kernel">--</dd></div>
+              <div><dt>處理器型號</dt><dd class="mono" id="spec-cpu">--</dd></div>
+              <div><dt>實體核心 / 執行緒</dt><dd class="mono" id="spec-cores">--</dd></div>
+              <div><dt>實體記憶體 / Swap</dt><dd class="mono" id="spec-ram">--</dd></div>
+              <div><dt>系統偵測 GPU</dt><dd class="mono" id="spec-gpu">--</dd></div>
+              <div><dt>電池 / 供電狀態</dt><dd class="mono" id="spec-bat">--</dd></div>
+            </dl>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <h3>磁碟分區健康總覽</h3>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="disk-table-caption" class="table-wrapper">
+              <table class="data-table disk-table">
+                <caption id="disk-table-caption" class="sr-only">本機磁碟分區容量與使用率清單</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">掛載點</th>
+                    <th scope="col">檔案系統</th>
+                    <th scope="col">已用 / 總容量</th>
+                    <th scope="col">剩餘空間</th>
+                    <th scope="col">使用率</th>
+                  </tr>
+                </thead>
+                <tbody id="disk-table-body">
+                  <tr><td colspan="5" class="empty-cell">載入磁碟資訊中...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Section 4: Local Benchmark History -->
+      <section class="section" aria-labelledby="heading-history">
+        <div class="section-header">
+          <div>
+            <h2 id="heading-history">歷史跑分紀錄比對</h2>
+            <p class="section-desc">自動保存於本機瀏覽器，方便比較系統清理或硬體升級前後的效能變化</p>
+          </div>
+          <button type="button" class="btn btn-subtle" id="btn-clear-history">清除紀錄</button>
+        </div>
+
+        <div class="panel">
+          <div tabindex="0" role="region" aria-labelledby="history-table-caption" class="table-wrapper">
+            <table class="data-table history-table">
+              <caption id="history-table-caption" class="sr-only">歷史硬體跑分紀錄表格</caption>
+              <thead>
+                <tr>
+                  <th scope="col">測試時間</th>
+                  <th scope="col">等級</th>
+                  <th scope="col">總分</th>
+                  <th scope="col">CPU</th>
+                  <th scope="col">RAM</th>
+                  <th scope="col">磁碟</th>
+                  <th scope="col">GPU</th>
+                  <th scope="col">網路</th>
+                </tr>
+              </thead>
+              <tbody id="history-table-body">
+                <tr><td colspan="8" class="empty-cell">尚無歷史紀錄，完成跑分後將自動記錄。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>PC Pulse · 原生單檔跨平台硬體檢測工具 · 無須安裝 Python · 所有測試均於本機執行</span>
+    </footer>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
